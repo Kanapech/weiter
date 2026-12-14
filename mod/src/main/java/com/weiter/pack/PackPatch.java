@@ -19,6 +19,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * A shader pack's Voxy support, read the way Iris hands it to Voxy: {@code voxy.json} with
@@ -142,7 +144,33 @@ public record PackPatch(
             }
             text.append(line).append('\n');
         }
-        return text.toString();
+        // voxy.json is read before anything compiles, so the macros it writes stand for their values here:
+        // Photon puts TAAU_RENDER_SCALE in renderScale under TAAU, which parses as a name and fails the read
+        // (the whole patch is then dropped, LODs off). The GLSL keeps its names, the compiler substitutes.
+        return glsl ? text.toString() : substitute(unit.defines(), text.toString());
+    }
+
+    private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+    private static final Pattern NUMBER = Pattern.compile("-?\\d+(\\.\\d+)?([eE][-+]?\\d+)?");
+
+    /**
+     * Only the macros that stand for a number are put in: those are what a value the file itself needs
+     * (Photon's render scale under TAAU). Flags and symbols keep their names, so a pack that inlines its
+     * patch as a string keeps its {@code #ifdef} lines intact.
+     */
+    private static String substitute(Map<String, String> defines, String text) {
+        if (defines.isEmpty()) {
+            return text;
+        }
+        Matcher names = NAME.matcher(text);
+        StringBuilder out = new StringBuilder(text.length());
+        while (names.find()) {
+            String value = defines.get(names.group());
+            names.appendReplacement(out, Matcher.quoteReplacement(
+                value != null && NUMBER.matcher(value).matches() ? value : names.group()));
+        }
+        names.appendTail(out);
+        return out.toString();
     }
 
     /** voxy.json the way Voxy parses it: lenient, strings may span lines, quotes after // escaped. */

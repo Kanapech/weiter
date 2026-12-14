@@ -127,7 +127,10 @@ public final class PackPipeline {
             set(built, "imageSet", imageSet());
             set(built, "ssboSet", null);
             set(built, "renderToVanillaDepth", !patch.excludeFromVanillaDepth());
-            set(built, "resolutionScale", patch.renderScale());
+            // The pack's renderScale (Photon under TAAU) is not applied: Vitrail draws the frame at the
+            // window's size whatever the pack asks for, so scaling Voxy's draw put the LODs at a fraction of
+            // the window and sliding against the camera. Voxy draws at the frame, like the pack's own passes.
+            set(built, "resolutionScale", null);
             set(built, "TAA", patch.taa());
             set(built, "useViewportDims", patch.useViewportDims());
             set(built, "deferTranslucency", false);

@@ -444,6 +444,9 @@ public final class VoxyFrame {
 
     private static com.weiter.pack.PackPipeline packPipeline;
     private static String packKey = "";
+    /** The pack's own target size, from the last composite: what its passes run at (Vitrail's render scale). */
+    private static int packTargetWidth;
+    private static int packTargetHeight;
     /** Set GL drew into this frame, waiting for the composite before the pack's deferred passes. */
     private static ImageSet pendingPackSet;
     /** Set that takes a copy of the pack's targets once its deferred passes are done. */
@@ -474,11 +477,16 @@ public final class VoxyFrame {
         }
         int width = main.width;
         int height = main.height;
-        String key = pack.path() + "|" + pack.chosen() + "|" + pack.profile() + "|" + pack.world() + "|" + width + "x" + height;
+        // The pack's targets are the size its passes run at: Vitrail's render scale shrinks them below the
+        // window, and the window is what main reads before the world phase swaps them. The LODs are drawn at
+        // that size, else they land at another scale and slide against the camera.
+        int packWidth = packTargetWidth > 0 ? packTargetWidth : width;
+        int packHeight = packTargetHeight > 0 ? packTargetHeight : height;
+        String key = pack.path() + "|" + pack.chosen() + "|" + pack.profile() + "|" + pack.world() + "|" + packWidth + "x" + packHeight;
         if (!key.equals(packKey)) {
             dropPackPipeline();
             packKey = key;
-            packPipeline = com.weiter.pack.PackPipeline.create(pack, width, height);
+            packPipeline = com.weiter.pack.PackPipeline.create(pack, packWidth, packHeight);
             Weiter.LOGGER.info("WEITER: shader pack {} {}", pack.path().getFileName(),
                 packPipeline == null ? "has no Voxy support, LODs stay off" : "draws the LODs with its own Voxy code");
             recreateRenderer();
@@ -497,11 +505,13 @@ public final class VoxyFrame {
             }
             return;
         }
+        // The pack's renderScale (Photon under TAAU) is not applied to the images either: the frame stays the
+        // window's size, so the LODs are that size too. Toggling TAAU needs no rebuild.
         ensureResources(width, height, main.getColorTexture().getFormat());
         ImageSet set = current;
-        set.ensurePack(packPipeline.targets.length, inputFormats(), width, height);
+        set.ensurePack(packPipeline.targets.length, inputFormats(), packWidth, packHeight);
         set.waitForVulkan();
-        ensurePackSource(width, height);
+        ensurePackSource(packWidth, packHeight);
         packPipeline.clearTargets(set.packTargetIds);
         GL45C.glClearTexImage(packSourceDepth, 0, GL45C.GL_DEPTH_COMPONENT, GL45C.GL_FLOAT, new float[] {clearDepth()});
         // The LODs are drawn with voxyProj * Sodium's model view, which is the game's own camera. The pack gets
@@ -514,7 +524,7 @@ public final class VoxyFrame {
         if (view == null) {
             view = new org.joml.Matrix4f(modelView);
         }
-        Viewport<?> viewport = system.setupViewport(projection, modelView, fog, width, height, cameraX, cameraY, cameraZ);
+        Viewport<?> viewport = system.setupViewport(projection, modelView, fog, packWidth, packHeight, cameraX, cameraY, cameraZ);
         if (viewport == null) {
             return;
         }
@@ -525,8 +535,8 @@ public final class VoxyFrame {
         packPipeline.attach(packPipeline.targetTextures);
         int[] depths = com.weiter.pack.PackPipeline.voxyDepths(packPipeline.data().thePipeline);
         if (depths != null) {
-            com.weiter.pack.DepthConvert.run(depths[0], set.vxOpaque.glTexture(), width, height);
-            com.weiter.pack.DepthConvert.run(depths[1], set.vxTrans.glTexture(), width, height);
+            com.weiter.pack.DepthConvert.run(depths[0], set.vxOpaque.glTexture(), packWidth, packHeight);
+            com.weiter.pack.DepthConvert.run(depths[1], set.vxTrans.glTexture(), packWidth, packHeight);
         } else {
             GL45C.glClearTexImage(set.vxOpaque.glTexture(), 0, GL45C.GL_RED, GL45C.GL_FLOAT, new float[] {1, 1, 1, 1});
             GL45C.glClearTexImage(set.vxTrans.glTexture(), 0, GL45C.GL_RED, GL45C.GL_FLOAT, new float[] {1, 1, 1, 1});
@@ -546,7 +556,7 @@ public final class VoxyFrame {
         current = sets[frame];
         if (!loggedFirstFrame) {
             loggedFirstFrame = true;
-            Weiter.LOGGER.info("WEITER: the shader pack's Voxy code draws through OpenGL ({}x{})", width, height);
+            Weiter.LOGGER.info("WEITER: the shader pack's Voxy code draws through OpenGL ({}x{})", packWidth, packHeight);
         }
     }
 
@@ -645,6 +655,8 @@ public final class VoxyFrame {
             }
             formats.append(targets[i].texture().getFormat()).append(',');
         }
+        packTargetWidth = targets[0].texture().getWidth(0);
+        packTargetHeight = targets[0].texture().getHeight(0);
         // The pack sees the LOD depth only once their colours go in too, else it shades bare depth (grey outlines).
         packReadSet = set;
         CompiledRenderPipeline pipeline = PACK_COMPOSITES.computeIfAbsent(formats.toString(), k -> packCompositePipeline(targets));
