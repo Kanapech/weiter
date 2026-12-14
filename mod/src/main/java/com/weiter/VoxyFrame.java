@@ -504,11 +504,21 @@ public final class VoxyFrame {
         ensurePackSource(width, height);
         packPipeline.clearTargets(set.packTargetIds);
         GL45C.glClearTexImage(packSourceDepth, 0, GL45C.GL_DEPTH_COMPONENT, GL45C.GL_FLOAT, new float[] {clearDepth()});
+        // The LODs are drawn with voxyProj * Sodium's model view, which is the game's own camera. The pack gets
+        // that same camera the way Vitrail hands it the rest of the world (bob in the model view, none in the
+        // projection): VoxyPackUniforms keeps the product and re-bases the two factors on Vitrail's
+        // gbufferModelView, so a pack may pair vxProj with gbufferModelView (Photon's deferred shadows) or
+        // read vxModelView for gbufferModelView (Complementary's patch) and see one camera. Without Vitrail
+        // the viewport's model view is used and nothing is re-based.
+        org.joml.Matrix4f view = com.weiter.pack.VitrailBridge.gbufferModelView(pack);
+        if (view == null) {
+            view = new org.joml.Matrix4f(modelView);
+        }
         Viewport<?> viewport = system.setupViewport(projection, modelView, fog, width, height, cameraX, cameraY, cameraZ);
         if (viewport == null) {
             return;
         }
-        com.weiter.pack.VoxyPackUniforms.update(viewport);
+        com.weiter.pack.VoxyPackUniforms.update(viewport, view);
         // Voxy draws straight into the set's shared targets; its own ones go back so it never keeps a set's image.
         packPipeline.attach(set.packTargetIds);
         system.renderOpaque(viewport, packSourceDepth, packSourceColour);

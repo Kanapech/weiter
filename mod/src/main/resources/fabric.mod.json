@@ -28,7 +28,7 @@
   "depends": {
     "fabricloader": ">=0.20.1",
     "minecraft": "26.3",
-    "voxy": "0.2.20-beta",
+    "voxy": ">=0.2.20-beta <0.3",
     "sodium": "*"
   }
 }

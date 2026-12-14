@@ -154,6 +154,10 @@ public final class PackPipeline {
 
     /** Previous-frame uniforms and the current ones they are taken from. */
     private static final Map<String, String> PREVIOUS = Map.of(
+        // The previous uniforms must be the SAME camera family as the current ones they reproject against, or
+        // the current/previous pair disagree by the bob and the reproject lands on a shifted texel each bob
+        // cycle (Photon's deferred LOD reprojection flashed against vxDepthTexOpaque when vxProjPrev came from
+        // Vitrail's bob-free gbufferProjection while vxProj stayed Voxy's bobbed projection).
         "vxModelViewPrev", "vxModelView",
         "vxProjPrev", "vxProj",
         "vxViewProjPrev", "vxViewProj",

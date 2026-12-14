@@ -192,4 +192,28 @@ public final class VitrailBridge {
     public static boolean present() {
         return PRESENT;
     }
+
+    /**
+     * Vitrail's gbufferModelView: the camera its passes draw the scene and its buffers with, view bob
+     * included. The vx* uniforms the pack reads are re-based on it (VoxyPackUniforms), so the pack pairs one
+     * camera with the rest of the world; the LODs themselves stay on the camera they were drawn with. Null
+     * without Vitrail.
+     */
+    public static org.joml.Matrix4f gbufferModelView(Pack pack) {
+        if (pack == null) {
+            return null;
+        }
+        try {
+            dev.vitrail.uniform.UniformSource source = pack.values().catalog().source("gbufferModelView");
+            if (source == null) {
+                return null;
+            }
+            dev.vitrail.uniform.Val val = new dev.vitrail.uniform.Val();
+            source.read(pack.values().world(), val);
+            org.joml.Matrix4fc matrix = val.mat4();
+            return matrix == null ? null : new org.joml.Matrix4f(matrix);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
 }

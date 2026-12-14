@@ -5,6 +5,7 @@ import dev.vitrail.uniform.UniformShape;
 import me.cortex.voxy.client.config.VoxyConfig;
 import me.cortex.voxy.client.core.rendering.Viewport;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
 import org.joml.Vector4f;
 
 /**
@@ -29,15 +30,34 @@ public final class VoxyPackUniforms {
 
     /** Called once per frame with the viewport Voxy draws with. */
     public static void update(Viewport<?> viewport) {
+        update(viewport, viewport.modelView);
+    }
+
+    /**
+     * As {@link #update(Viewport)}, but the model view the pack's uniforms carry is {@code uniformsModelView}
+     * (Vitrail's gbufferModelView) rather than the viewport's. The two differ by where the view bob sits: the
+     * game puts it in the projection, so Voxy draws with a bobbed projection and Sodium's bob-free model view,
+     * while Vitrail hands the pack a bob-free projection and a bobbed model view. The products are the same
+     * matrix, but a pack mixes the two families: Photon's deferred takes its light direction in gbufferModelView
+     * and ray-marches Voxy's depth through vxProj, Complementary's patch reads vxModelView where Iris would give
+     * it gbufferModelView. Under Iris both are one camera, so here the projection is re-based onto the model
+     * view the pack is given, keeping {@code projection * modelView} exactly the matrix Voxy drew with (and
+     * so the depth the pack reads): {@code vxProj = voxyProj * voxyMv * gmv^-1}, {@code vxModelView = gmv}.
+     */
+    public static void update(Viewport<?> viewport, Matrix4fc uniformsModelView) {
         frames++;
         previousModelView.set(modelView);
         previousProjection.set(projection);
         previousViewProjection.set(viewProjection);
-        modelView.set(viewport.modelView);
+        modelView.set(uniformsModelView);
         boolean reverse = viewport.properties.isReverseZ();
         boolean zeroToOne = viewport.properties.isZero2One();
         unreverse(projection.set(viewport.projection), reverse, zeroToOne);
-        unreverse(viewProjection.set(viewport.MVP), reverse, zeroToOne);
+        Matrix4fc drawnView = viewport.modelView;
+        if (!uniformsModelView.equals(drawnView, 1.0E-7F)) {
+            projection.mul(drawnView).mul(new Matrix4f(uniformsModelView).invert());
+        }
+        viewProjection.set(projection).mul(modelView);
         nearPlane = viewport.nearPlane;
         farPlane = viewport.farPlane;
     }
