@@ -168,6 +168,17 @@ GitHub has no API for it: upload by hand in the repo's Settings, Social preview.
   `-Dweiter.glDebug=true` logs GL errors with the Java stack. LOD water was missing: Photon's voxy_translucent discards
   where `texelFetch(depthtex1, gl_FragCoord)` < 1, and the patch's depthtex/shadowtex stand-in was 1x1 (0 outside it).
   Now screen sized, far = 1. Photon water verified in dev against a no-Voxy RD 24 shot; Complementary unchanged.
+- One camera for the pack's LOD lighting (2026-12-14, user: mountains and leaves wobble and flash with the view bob, Photon
+  and Complementary): the game puts the bob in the projection and Vitrail in the model view, the products being the same
+  matrix, so a pack mixing the two families (Photon's deferred takes its light direction from gbufferModelView and marches
+  Voxy's depth through vxProj) saw two cameras. `VoxyPackUniforms` keeps the product and re-bases the factors on Vitrail's
+  gbufferModelView, the previous-frame uniforms staying in the same family. Wobble and flash gone; Complementary's clouds
+  were parallax, not a bug; Photon's distant shadow flicker was the DLSS Transformer model, not the pack.
+- TAAU (2026-12-14, user: orange sky, no LODs): Photon's voxy.json writes `TAAU_RENDER_SCALE` under TAAU, a name WEITER's
+  reader parsed as a number and dropped the whole patch; numeric macros are now put into voxy.json before parsing. The pack's
+  `renderScale` is not applied to the draw (Vitrail draws the frame at the window's size, or its own render scale), so the
+  LODs take the pack's target size. TAAU below 1.00 still slides the LODs — the camera and the sizes measure equal, so it is
+  the pack's own TAAU path — and TAAU runs at 1.00.
 - AMD path (2026-11-17, 0.5.0, issue #3, from lammy12k's PR #4, not merged: broken README, buffer leak, applied to every GPU):
   `GlContext.amd()` (GL_VENDOR ATI/AMD, `-Dweiter.amdPath=true|false` forces it). Then Voxy draws into GL-only colour/depth
   and they are copied into shared RGBA8 + R32F (`DepthConvert.copy`; AMD crashed on a shared D32 image), no shared
